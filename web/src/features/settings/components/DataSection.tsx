@@ -3,6 +3,8 @@ import toast from "react-hot-toast";
 import { Upload, Download, FileText, AlertTriangle, CheckCircle, Loader } from "lucide-react";
 import { useVaultSession } from "../../../app/providers/VaultProvider";
 import { encryptVaultItem } from "../../../crypto";
+import { ENCRYPTED_METADATA, serializeSecretWithVault } from "../../vault/vault.utils";
+import { DEFAULT_PERSONAL_VAULT_ID } from "../../vault/vault.types";
 import { vaultService } from "../../vault/services/vault.service";
 import {
   parseImportCSV,
@@ -134,7 +136,11 @@ function ImportCard() {
 
       for (let i = 0; i < parsed.length; i++) {
         const item = parsed[i];
-        const plaintext = JSON.stringify(item);
+        const plaintext = serializeSecretWithVault(item, {
+          vaultId: DEFAULT_PERSONAL_VAULT_ID,
+          vaultName: "Personal Vault",
+          vaultType: "personal",
+        });
 
         const payload = encryptVaultItem({ plaintext, kek, aead });
         encryptedItems.push({
@@ -143,7 +149,7 @@ function ImportCard() {
           wrapped_dek: payload.wrappedDek,
           wrap_nonce: payload.wrapNonce,
           algo_version: payload.version,
-          metadata: { kind: item.kind },
+          metadata: ENCRYPTED_METADATA,
         });
 
         if (i % 50 === 49 || i === parsed.length - 1) {

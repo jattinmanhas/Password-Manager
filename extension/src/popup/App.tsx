@@ -11,7 +11,8 @@ import { encryptVaultItem, fromBase64 } from "../shared/crypto";
 import { createDefaultXChaCha20Poly1305 } from "../shared/crypto/adapters";
 import { decryptVaultItemsWithWorker } from "../shared/crypto/worker-client";
 import { vaultService } from "../shared/services";
-import { isVerifierItem } from "../shared/vault.utils";
+import { ENCRYPTED_METADATA, isVerifierItem, serializeSecretWithVault } from "../shared/vault.utils";
+import { DEFAULT_PERSONAL_VAULT_ID } from "../shared/types/vault.types";
 import type { VaultViewItem } from "../shared/types/vault.types";
 import type { PendingLoginCapture } from "../shared/types/extension.types";
 
@@ -259,14 +260,17 @@ function encryptLoginCapture(
   kek: Uint8Array,
   aead: Awaited<ReturnType<typeof createDefaultXChaCha20Poly1305>>,
 ) {
-  const plaintext = JSON.stringify({
-    kind: "login",
-    title: pendingLogin.title,
-    username: pendingLogin.username,
-    password: pendingLogin.password,
-    url: pendingLogin.url,
-    notes: "",
-  });
+  const plaintext = serializeSecretWithVault(
+    {
+      kind: "login",
+      title: pendingLogin.title,
+      username: pendingLogin.username,
+      password: pendingLogin.password,
+      url: pendingLogin.url,
+      notes: "",
+    },
+    { vaultId: DEFAULT_PERSONAL_VAULT_ID, vaultName: "Personal Vault", vaultType: "personal" },
+  );
 
   const encrypted = encryptVaultItem({ plaintext, kek, aead });
   return {
@@ -275,11 +279,6 @@ function encryptLoginCapture(
     wrapped_dek: encrypted.wrappedDek,
     wrap_nonce: encrypted.wrapNonce,
     algo_version: encrypted.version,
-    metadata: {
-      kind: "login",
-      vault_id: "personal-main",
-      vault_name: "Personal Vault",
-      vault_type: "personal",
-    },
+    metadata: ENCRYPTED_METADATA,
   };
 }

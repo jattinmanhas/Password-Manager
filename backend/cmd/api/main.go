@@ -45,6 +45,14 @@ func main() {
 		}
 	}()
 
+	// Apply the schema on startup. Every statement is idempotent
+	// (IF NOT EXISTS), so this is safe on every boot and means a fresh
+	// database works without a separate `make migrate-up` step.
+	if err := database.MigrateUp(ctx, postgres.SQL()); err != nil {
+		log.Error("database migration failed", slog.Any("error", err))
+		os.Exit(1)
+	}
+
 	authRepository := repository.NewAuthRepository(postgres.SQL())
 	vaultRepository := repository.NewVaultRepository(postgres.SQL())
 	folderRepository := repository.NewPostgresFolderRepository(postgres.SQL())

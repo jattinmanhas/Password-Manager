@@ -22,7 +22,7 @@ services:
       dockerfile: Dockerfile
     container_name: pmv2-api
     env_file:
-      - .env
+      - backend/.env
     ports:
       - "8080:8080"
     depends_on:

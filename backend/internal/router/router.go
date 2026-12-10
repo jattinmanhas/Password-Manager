@@ -168,7 +168,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger, auditService *service.Aud
 		util.WriteJSON(w, http.StatusNotFound, dto.ErrorResponse{Error: "not_found", Message: "route not found"})
 	})
 
-	return middlewares.CORS(cfg.FrontendOrigin, middlewares.WithSecurityHeaders(
+	return middlewares.CORS(cfg.FrontendOrigin, middlewares.WithSecurityHeaders(isProductionEnv(cfg.Env),
 		middlewares.RequestLogger(logger)(mux),
 	))
 }

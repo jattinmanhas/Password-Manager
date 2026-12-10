@@ -158,15 +158,13 @@ func (r *SharingRepository) GetShare(ctx context.Context, itemID string, userID 
 func (r *SharingRepository) ListSentShares(ctx context.Context, userID string) ([]domain.SentShare, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT 
-			vs.item_id, 
-			vi.metadata, 
-			vs.user_id, 
+			vs.item_id,
+			vs.user_id,
 			u.email, 
 			COALESCE(u.name, ''), 
 			vs.permissions, 
 			vs.created_at
 		FROM vault_shares vs
-		JOIN vault_items vi ON vi.id = vs.item_id
 		JOIN users u ON u.id = vs.user_id
 		WHERE vs.shared_by_user_id = $1
 		ORDER BY vs.created_at DESC
@@ -179,22 +177,14 @@ func (r *SharingRepository) ListSentShares(ctx context.Context, userID string) (
 	shares := make([]domain.SentShare, 0)
 	for rows.Next() {
 		var s domain.SentShare
-		var metadata []byte
+		// Item titles live inside the encrypted payload, so the server cannot
+		// supply one; the client resolves titles from the decrypted vault.
 		err := rows.Scan(
-			&s.ItemID, &metadata, &s.RecipientID, &s.RecipientEmail, &s.RecipientName, &s.Permissions, &s.CreatedAt,
+			&s.ItemID, &s.RecipientID, &s.RecipientEmail, &s.RecipientName, &s.Permissions, &s.CreatedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scan sent share: %w", err)
 		}
-		// Extract title from metadata (which is JSON)
-		// Assuming metadata is decrypted title or similar?
-		// Wait, the item title is inside the encrypted ciphertext usually.
-		// Actually, in this project, 'metadata' in vault_items table stores the decrypted title/url for indexing/display?
-		// Let me check vault_repository.go or vault_controller.go to see what's in metadata.
-		// Actually, for simplicity, I'll just return the item ID and metadata for now.
-		// Note from previous turns: VaultViewItem has secret?.title.
-		// Let's assume metadata is a JSON blob that might contain the title if it was saved there.
-		s.ItemTitle = string(metadata) // fallback
 		shares = append(shares, s)
 	}
 	return shares, nil

@@ -109,15 +109,61 @@ export function parseVaultMetadata(metadata: unknown): VaultMetadata {
   };
 }
 
-export function getVaultReference(
-  metadata: unknown,
-): { vaultId: string; vaultName: string; vaultType: VaultType } {
+export function getVaultReference(metadata: unknown): VaultReference {
   const parsed = parseVaultMetadata(metadata);
   return {
     vaultId: parsed.vault_id ?? DEFAULT_PERSONAL_VAULT_ID,
     vaultName: parsed.vault_name ?? "Personal Vault",
     vaultType: parsed.vault_type ?? "personal",
   };
+}
+
+// ── Encrypted vault reference ───────────────────────────────────────────────
+//
+// Which vault an item belongs to (id, name, type) used to live in the
+// plaintext `metadata` column, leaking vault names and item kinds to the
+// server. It now travels inside the encrypted payload under VAULT_REF_FIELD,
+// and new items send only ENCRYPTED_METADATA as metadata. Items written before
+// this change still carry the reference in plaintext metadata; it is used as a
+// fallback until the item is next saved.
+
+export const VAULT_REF_FIELD = "_vault";
+export const ENCRYPTED_METADATA = { v: 2 } as const;
+
+export interface VaultReference {
+  vaultId: string;
+  vaultName: string;
+  vaultType: VaultType;
+}
+
+/** Serialize a secret together with its vault reference, ready to encrypt. */
+export function serializeSecretWithVault(secret: object, ref: VaultReference): string {
+  return JSON.stringify({
+    ...secret,
+    [VAULT_REF_FIELD]: { id: ref.vaultId, name: ref.vaultName, type: ref.vaultType },
+  });
+}
+
+/**
+ * Resolve an item's vault reference: the encrypted one inside the decrypted
+ * payload wins; otherwise fall back to legacy plaintext metadata.
+ */
+export function resolveVaultReference(decrypted: unknown, metadata: unknown): VaultReference {
+  const ref = asObject(asObject(decrypted)?.[VAULT_REF_FIELD]);
+  if (ref && typeof ref.id === "string" && ref.id.length > 0) {
+    return {
+      vaultId: ref.id,
+      vaultName: typeof ref.name === "string" && ref.name ? ref.name : "Vault",
+      vaultType: normalizeVaultType(ref.type),
+    };
+  }
+  return getVaultReference(metadata);
+}
+
+/** True when an item still stores its vault reference in plaintext metadata. */
+export function hasLegacyPlaintextMetadata(metadata: unknown): boolean {
+  const parsed = parseVaultMetadata(metadata);
+  return parsed.kind !== KEK_VERIFIER_KIND && (parsed.vault_id !== undefined || parsed.vault_name !== undefined);
 }
 
 export function getVerifierSalt(item: VaultItemResponse): Uint8Array | null {

@@ -39,6 +39,9 @@ import {
   getVaultReference,
   isVerifierItem,
   normalizeSecret,
+  resolveVaultReference,
+  serializeSecretWithVault,
+  ENCRYPTED_METADATA,
 } from "../vault.utils";
 
 import type { VaultItemFormData, VaultModalFormData } from "../../../lib/validations/vault";
@@ -81,7 +84,7 @@ export function useVaultItems({ ensureVerifiedWriteAccess }: UseVaultItemsOption
 
   const decryptItem = useCallback(
     (item: VaultItemResponse, key: Uint8Array, cipher: XChaCha20Poly1305Aead): VaultViewItem => {
-      const vaultRef = getVaultReference(item.metadata);
+      const fallbackRef = getVaultReference(item.metadata);
       try {
         const plaintext = decryptVaultItem({
           payload: {
@@ -94,6 +97,7 @@ export function useVaultItems({ ensureVerifiedWriteAccess }: UseVaultItemsOption
           kek: key,
           aead: cipher,
         });
+        const decoded = JSON.parse(plaintext);
         return {
           id: item.id,
           folderId: item.folder_id,
@@ -101,10 +105,10 @@ export function useVaultItems({ ensureVerifiedWriteAccess }: UseVaultItemsOption
           updatedAt: item.updated_at,
           deletedAt: item.deleted_at,
           version: item.version,
-          secret: normalizeSecret(JSON.parse(plaintext)),
+          secret: normalizeSecret(decoded),
           isCorrupted: false,
           isShared: item.is_shared,
-          ...vaultRef,
+          ...resolveVaultReference(decoded, item.metadata),
         };
       } catch {
         return {
@@ -116,7 +120,7 @@ export function useVaultItems({ ensureVerifiedWriteAccess }: UseVaultItemsOption
           version: item.version,
           secret: null,
           isCorrupted: true,
-          ...vaultRef,
+          ...fallbackRef,
         };
       }
     },
@@ -299,7 +303,11 @@ export function useVaultItems({ ensureVerifiedWriteAccess }: UseVaultItemsOption
           });
         }
         const payload = encryptVaultItem({
-          plaintext: JSON.stringify(data),
+          plaintext: serializeSecretWithVault(data, {
+            vaultId: activeVault.id,
+            vaultName: activeVault.name,
+            vaultType: activeVault.type,
+          }),
           kek,
           aead,
           ...(reuseDek ? { dek: reuseDek } : {}),
@@ -311,7 +319,7 @@ export function useVaultItems({ ensureVerifiedWriteAccess }: UseVaultItemsOption
           wrapped_dek: payload.wrappedDek,
           wrap_nonce: payload.wrapNonce,
           algo_version: payload.version,
-          metadata: { kind: data.kind, vault_id: activeVault.id, vault_name: activeVault.name, vault_type: activeVault.type },
+          metadata: ENCRYPTED_METADATA,
         };
         if (editingItemId) {
           await vaultService.updateItem(editingItemId, request);

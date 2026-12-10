@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "crypto:check": "node ./scripts/crypto-smoke.mjs"
+    "crypto:check": "esbuild scripts/crypto-smoke.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/crypto-smoke.mjs && node node_modules/.cache/crypto-smoke.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

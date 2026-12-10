@@ -14,7 +14,7 @@ import type {
   CryptoWorkerRequestPayload,
   CryptoWorkerResponsePayload,
 } from "./worker.types";
-import { constantTimeEquals, getVaultReference, normalizeSecret } from "../vault.utils";
+import { constantTimeEquals, getVaultReference, normalizeSecret, resolveVaultReference } from "../vault.utils";
 
 type WorkerRequestMessage = {
   id: number;
@@ -118,7 +118,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequestMessage>) => {
 
       case "decrypt-vault-items": {
         const items = payload.items.map((item) => {
-          const vaultRef = getVaultReference(item.metadata);
+          const fallbackRef = getVaultReference(item.metadata);
           try {
             const plaintext = decryptVaultItem({
               payload: {
@@ -132,6 +132,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequestMessage>) => {
               aead: cipher,
             });
 
+            const decoded = JSON.parse(plaintext);
             return {
               id: item.id,
               folderId: item.folder_id,
@@ -139,10 +140,10 @@ self.onmessage = async (event: MessageEvent<WorkerRequestMessage>) => {
               updatedAt: item.updated_at,
               deletedAt: item.deleted_at,
               version: item.version,
-              secret: normalizeSecret(JSON.parse(plaintext)),
+              secret: normalizeSecret(decoded),
               isCorrupted: false,
               isShared: item.is_shared,
-              ...vaultRef,
+              ...resolveVaultReference(decoded, item.metadata),
             };
           } catch {
             return {
@@ -155,7 +156,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequestMessage>) => {
               secret: null,
               isCorrupted: true,
               isShared: item.is_shared,
-              ...vaultRef,
+              ...fallbackRef,
             };
           }
         });

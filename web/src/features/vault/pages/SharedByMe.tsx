@@ -15,7 +15,7 @@ import { getVerifierSalt, isVerifierItem, KEK_VERIFIER_KIND, KEK_VERIFIER_TOKEN 
 
 export function SharedByMe() {
   const { session } = useAuth();
-  const { aead, kek, isKekVerified, setVaultSession, setUserKeyPair } = useVaultSession();
+  const { aead, kek, isKekVerified, setVaultSession, setUserKeyPair, items: vaultItems } = useVaultSession();
   const [shares, setShares] = useState<SentShareResponse[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -179,14 +179,9 @@ export function SharedByMe() {
     }
   };
 
-  const parseTitle = (titleRaw: string) => {
-    try {
-      const parsed = JSON.parse(titleRaw);
-      return parsed.title || "Untitled Secret";
-    } catch {
-      return titleRaw || "Untitled Secret";
-    }
-  };
+  // Titles are encrypted, so resolve them from the decrypted vault in memory.
+  const resolveTitle = (itemId: string) =>
+    vaultItems.find((item) => item.id === itemId)?.secret?.title || "Untitled Secret";
 
   if (!kek || !isKekVerified) {
     return (
@@ -309,7 +304,7 @@ export function SharedByMe() {
                 
                 <div style={{ minWidth: 0 }}>
                   <h3 style={{ fontSize: "1rem", fontWeight: 600, color: "var(--color-text-main)", margin: "0 0 0.25rem 0", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                    {parseTitle(share.item_title)}
+                    {resolveTitle(share.item_id)}
                     <span style={{ 
                       fontSize: "0.6875rem", 
                       padding: "0.125rem 0.5rem", 
